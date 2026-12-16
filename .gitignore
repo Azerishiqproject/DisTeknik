@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.vercel/
+*.log
+.env*
+!.env.example
+*.env
+*.dentkey
+*.xlsx
+*.csv
+*.pem
+*.local
+DentFlow*
+.DS_Store

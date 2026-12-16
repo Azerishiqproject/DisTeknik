@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /dentflow/{book} {
+      function hasAddress() {
+        return book.size() == 64
+          && hashing.sha256(book.toUtf8()).toHexString().upper()
+            == '8875FB4879DA09939D08FE72B3E614A1E188089C2F891C43012F1AA6E2DE86DF';
+      }
+
+      function validUpdate() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['revision', 'proof', 'iv', 'payload'])
+          && d.revision is int
+          && d.revision == resource.data.revision + 1
+          && d.revision <= 131072
+          && d.proof is string && d.proof.size() == 64
+          && hashing.sha256(d.proof.toUtf8()).toHexString().upper()
+            == resource.data.proof
+          && d.iv is string && d.iv.size() == 16
+          && d.iv != resource.data.iv
+          && d.payload is string
+          && d.payload.size() >= 48 && d.payload.size() <= 980000;
+      }
+
+      allow get: if hasAddress();
+      allow update: if hasAddress() && validUpdate();
+      allow create, list, delete: if false;
+    }
+  }
+}
