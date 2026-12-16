@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { makeVerifier } from '../server/admin.js'
 import { handler } from '../server/handler.js'
 import { seal, unseal } from '../server/vault.js'
 import { allocate, owed, sum } from '../src/data.js'
@@ -27,17 +28,29 @@ test('Vault encrypts records and rejects modified ciphertext', async () => {
   )
 })
 test('Session checks and optimistic concurrency', async (t) => {
-  process.env.DENTFLOW_ACCESS_KEY = randomBytes(32).toString('hex')
+  process.env.DENTFLOW_DATA_KEY = randomBytes(32).toString('hex')
+  const login = {
+    email: 'admin@example.test',
+    password: randomBytes(16).toString('hex'),
+  }
+  const verifier = await makeVerifier(
+    process.env.DENTFLOW_DATA_KEY,
+    login.email,
+    login.password,
+  )
   const ledger = { version: 1, entries: [], doctors: [] }
   let revision = 1
   const server = createDevServer(
-    handler({
-      load: async () => ({ ledger, revision }),
-      save: async (version) => {
-        if (version !== revision) throw Error('conflict')
-        return { revision: ++revision }
+    handler(
+      {
+        load: async () => ({ ledger, revision }),
+        save: async (version) => {
+          if (version !== revision) throw Error('conflict')
+          return { revision: ++revision }
+        },
       },
-    }),
+      verifier,
+    ),
   )
   await new Promise((done) => server.listen(0, '127.0.0.1', done))
   t.after(() => server.close())
@@ -56,9 +69,19 @@ test('Session checks and optimistic concurrency', async (t) => {
   assert.equal((await call('GET')).status, 401)
   assert.equal((await call('PUT', { ledger, revision })).status, 401)
   assert.equal((await call('POST', { access: 'wrong' })).status, 401)
-  const authenticated = await call('POST', {
-    access: process.env.DENTFLOW_ACCESS_KEY,
-  })
+  assert.equal(
+    (await call('POST', { access: process.env.DENTFLOW_DATA_KEY })).status,
+    401,
+  )
+  assert.equal(
+    (await call('POST', { ...login, password: 'wrong' })).status,
+    401,
+  )
+  assert.equal(
+    (await call('POST', { ...login, email: 'other@example.test' })).status,
+    401,
+  )
+  const authenticated = await call('POST', login)
   assert.equal(authenticated.status, 200)
   assert.match(
     authenticated.headers.get('set-cookie'),
@@ -74,6 +97,10 @@ test('Session checks and optimistic concurrency', async (t) => {
   assert.equal((await call('PUT', { ledger, revision })).status, 200)
   assert.equal((await call('PUT', { ledger, revision: 1 })).status, 409)
   assert.equal(revision, 2)
-  process.env.DENTFLOW_ACCESS_KEY = randomBytes(32).toString('hex')
+  for (let i = 0; i < 8; i++) assert.equal((await call('POST', {})).status, 401)
+  assert.equal((await call('POST', {})).status, 429)
+  const logout = await call('DELETE')
+  assert.match(logout.headers.get('set-cookie'), /Max-Age=0/)
+  process.env.DENTFLOW_DATA_KEY = randomBytes(32).toString('hex')
   assert.equal((await call('GET')).status, 401)
 })

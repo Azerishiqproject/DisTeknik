@@ -1,7 +1,9 @@
+import { admin } from './admin.js'
+import verifier from './verifier.js'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { check } from '../src/data.js'
 const lifetime = 30 * 24 * 3600
-const cookieName = '__Host-dentflow'
+const cookieName = '__Host-dentflow-admin'
 function equal(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false
   const x = Buffer.from(a),
@@ -40,7 +42,8 @@ function setSession(res, key) {
   )
 }
 
-export function handler(store) {
+export function handler(store, credentials = verifier) {
+  const attempts = new Map()
   return async function endpoint(req, res) {
     function send(code, data) {
       res.statusCode = code
@@ -49,12 +52,8 @@ export function handler(store) {
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     res.setHeader('Cache-Control', 'private, no-store, max-age=0')
     res.setHeader('Vercel-CDN-Cache-Control', 'no-store')
-    const key = process.env.DENTFLOW_ACCESS_KEY
-    if (
-      !/^[a-f0-9]{64}$/.test(key || '') ||
-      key === process.env.DENTFLOW_DATA_KEY
-    )
-      return send(503, { error: 'config' })
+    const account = admin(process.env.DENTFLOW_DATA_KEY, credentials)
+    if (!account) return send(503, { error: 'config' })
     if (
       req.headers['x-dentflow'] !== '1' ||
       (req.headers['sec-fetch-site'] &&
@@ -62,15 +61,36 @@ export function handler(store) {
     )
       return send(403, { error: 'origin' })
     if (req.method === 'POST') {
-      if (!equal(req.body?.access, key)) return send(401, { error: 'access' })
-      setSession(res, key)
+      // Short per-instance throttle. Trust the platform address only on Vercel.
+      const ip =
+        (process.env.VERCEL && req.headers['x-vercel-forwarded-for']) ||
+        req.socket?.remoteAddress ||
+        'local'
+      const now = Date.now()
+      let bucket = attempts.get(ip)
+      if (!bucket || bucket.until <= now) {
+        if (attempts.size >= 2048) attempts.delete(attempts.keys().next().value)
+        bucket = { count: 0, until: now + 60000 }
+        attempts.set(ip, bucket)
+      }
+      if (++bucket.count > 8) {
+        res.setHeader(
+          'Retry-After',
+          String(Math.ceil((bucket.until - now) / 1000)),
+        )
+        return send(429, { error: 'limited' })
+      }
+      if (!(await account.matches(req.body)))
+        return send(401, { error: 'access' })
+      attempts.delete(ip)
+      setSession(res, account.sessionKey)
       return send(200, { ok: true })
     }
     if (req.method === 'DELETE') {
       setSession(res, null)
       return send(200, { ok: true })
     }
-    if (!valid(req, key)) return send(401, { error: 'access' })
+    if (!valid(req, account.sessionKey)) return send(401, { error: 'access' })
     try {
       if (req.method === 'GET') return send(200, await store.load())
       if (req.method !== 'PUT') return send(405, { error: 'method' })

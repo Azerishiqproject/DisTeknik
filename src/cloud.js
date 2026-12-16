@@ -25,8 +25,8 @@ function update(label) {
 }
 export const cloud = {
   label: 'Eşitlendi',
-  async start(access) {
-    if (access) await request('POST', { access })
+  async start(credentials) {
+    if (credentials) await request('POST', credentials)
     const data = await request('GET')
     revision = data.revision
     return data.ledger

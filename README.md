@@ -5,17 +5,18 @@ DentFlow, diş teknisyeni için iş ve patron ödemesi takibi yapar. Standart ü
 ## Vercel
 
 1. Repoyu Vercel’e aktarın. Kök dizini değiştirmeyin. Proje ayarları `vercel.json` içinde bulunur.
-2. Production ortamına aşağıdaki dört değişkeni ekleyip dağıtımı başlatın. Gerçek değerler bu repoda tutulmaz.
-3. İlk erişimde uygulama adresinin sonuna `/#access=<DENTFLOW_ACCESS_KEY değeri>` ekleyin veya açılış ekranına erişim anahtarını yapıştırın. Anahtar tarayıcı adresinden kaldırılır. Aynı cihazda oturum 30 gün sürer. Ayarlardan çıkış yapılabilir.
+2. Production ortamına aşağıdaki üç değişkeni ekleyip dağıtımı başlatın. Gerçek değerler bu repoda tutulmaz.
+3. Uygulama adresini açıp yönetici e-postası ve şifresiyle oturum açın. Oturum 30 gün sürer. Ayarlardan çıkış yapılabilir.
 
 | Değişken | Kullanım |
 | --- | --- |
 | FIREBASE_PROJECT_ID | Firebase proje kimliği |
 | FIREBASE_API_KEY | Firebase Web API anahtarı |
 | DENTFLOW_DATA_KEY | Mevcut şifreli defterin 64 haneli onaltılık anahtarı. Değiştirilirse defter açılamaz. |
-| DENTFLOW_ACCESS_KEY | Özel bağlantı için bağımsız, rastgele 64 haneli onaltılık anahtar |
 
-Özel bağlantıyı alan kişi defteri okuyup değiştirebilir. Erişimi iptal etmek için yalnızca `DENTFLOW_ACCESS_KEY` değerini yenileyip tekrar dağıtın. Önceki dağıtımların ve yerel kopyaların erişimini ayrıca yönetin. Gerçek değişkenleri önizleme dağıtımlarına veya istemci paketine eklemeyin. İndirilen JSON yedekleri şifresizdir.
+Giriş sunucuda doğrulanır. Tek yönetici için tuz ve anahtarlı scrypt doğrulama değeri `server/verifier.js` içindedir. Yönetici bilgilerini değiştirirken `server/admin.js` içindeki `makeVerifier` ile mevcut veri anahtarını, yeni e-postayı ve şifreyi kullanarak doğrulama değerini yeniden üretin. Ham şifreyi ve veri anahtarını repoya koymayın.
+
+Eski bağlantı anahtarı artık kullanılmıyor. Önceki dağıtımların ve yerel kopyaların erişimini ayrıca yönetin. Gerçek değişkenleri önizleme dağıtımlarına veya istemci paketine eklemeyin. İndirilen JSON yedekleri şifresizdir.
 
 ## Yerel geliştirme
 

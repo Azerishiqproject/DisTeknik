@@ -1426,10 +1426,7 @@ function Options({ db, open, status }) {
         <b>3 ₼</b>
       </div>
       <h3>Firebase · {status}</h3>
-      <p>
-        Bu defterin özel bağlantısı, kayıtları görüntüleme ve değiştirme erişimi
-        verir. İndirilen yedek şifresizdir.
-      </p>
+      <p>Yönetici olarak giriş yaptınız. İndirilen yedek şifresizdir.</p>
       <Button icon={RefreshCw} onClick={() => cloud.sync()}>
         Şimdi eşitle
       </Button>
@@ -1936,43 +1933,38 @@ function App({ initialData }) {
     </>
   )
 }
-const tokenFrom = (value) =>
-  (value.match(/(?:^|#access=)([a-f0-9]{64})$/) || [])[1]
-let initialToken = tokenFrom(location.hash)
+// Discard fragments from bookmarks created before the admin login was added.
 if (location.hash) history.replaceState(null, '', '/')
+
 function Start() {
-  const [data, init] = state(null),
-    [status, setStatus] = state('loading'),
-    [access, setAccess] = state('')
-  async function start(key) {
-    setStatus('loading')
+  const [data, init] = state(null)
+  const [status, setStatus] = state('loading')
+  const [visible, show] = state(false)
+
+  async function start(credentials) {
+    setStatus(credentials ? 'submitting' : 'loading')
     try {
-      init(await cloud.start(key))
-      setAccess('')
-      initialToken = null
+      init(await cloud.start(credentials))
     } catch (e) {
-      if (key) setAccess('')
-      setStatus(
-        e.message === 'access'
-          ? key
-            ? 'invalid'
-            : 'locked'
-          : e.message === 'config'
-            ? 'config'
-            : 'offline',
-      )
+      if (e.message === 'access') setStatus(credentials ? 'invalid' : 'login')
+      else if (e.message === 'limited') setStatus('limited')
+      else setStatus(e.message === 'config' ? 'config' : 'offline')
     }
   }
+
   effect(() => {
-    start(initialToken)
-    function follow() {
-      if (tokenFrom(location.hash)) location.reload()
-    }
-    window.addEventListener('hashchange', follow)
-    return () => window.removeEventListener('hashchange', follow)
+    start()
   }, [])
   if (data) return <App initialData={data} />
-  const needsKey = status === 'locked' || status === 'invalid'
+  const loading = status === 'loading'
+  const submitting = status === 'submitting'
+  const failed = status === 'offline' || status === 'config'
+  function submit(e) {
+    e.preventDefault()
+    if (submitting) return
+    const fields = new FormData(e.currentTarget)
+    start({ email: fields.get('email'), password: fields.get('password') })
+  }
   return (
     <main className="opening">
       <article className="welcome">
@@ -1981,60 +1973,73 @@ function Start() {
         </div>
         <div className="accessBody">
           <h1>
-            {needsKey
-              ? 'Defterini aç'
-              : status === 'loading'
-                ? 'Defter açılıyor…'
-                : 'Bağlantı kurulamadı'}
+            {loading
+              ? 'Defter açılıyor…'
+              : failed
+                ? 'Bağlantı kurulamadı'
+                : 'Yönetici girişi'}
           </h1>
-          {needsKey ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                const t = tokenFrom(access.trim())
-                if (t) {
-                  initialToken = t
-                  start(t)
-                } else setStatus('invalid')
-              }}
-            >
-              <p>
-                Bu cihazda ilk kez giriş yapmak için özel bağlantını aç veya
-                aşağıya yapıştır.
-              </p>
-              <label>
-                Özel bağlantı
-                <input
-                  type="password"
-                  required
-                  autoComplete="off"
-                  value={access}
-                  onChange={(e) => setAccess(e.target.value)}
-                  placeholder="Bağlantı veya erişim anahtarı"
-                />
-              </label>
-              {status === 'invalid' && (
-                <p role="alert" className="error">
-                  Bağlantıyı kontrol edip tekrar dene.
-                </p>
-              )}
-              <Button type="submit" primary icon={ArrowRight}>
-                Defterimi aç
-              </Button>
-            </form>
-          ) : status === 'loading' ? (
-            <p>Kayıtlar alınıyor.</p>
-          ) : (
+          {loading ? (
+            <p>Oturum kontrol ediliyor.</p>
+          ) : failed ? (
             <>
               <p>
                 {status === 'config'
                   ? 'Vercel ortam değişkenlerini kontrol edin.'
                   : 'İnternet bağlantısını ve Firebase ayarlarını kontrol edin.'}
               </p>
-              <Button onClick={() => start(initialToken)} primary>
+              <Button onClick={() => start()} primary>
                 Tekrar dene
               </Button>
             </>
+          ) : (
+            <form onSubmit={submit} method="post">
+              <label>
+                E-posta
+                <input
+                  name="email"
+                  type="email"
+                  required
+                  maxLength={254}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  placeholder="E-posta adresiniz"
+                />
+              </label>
+              <div>
+                <label htmlFor="password">Şifre</label>
+                <div className="passfield">
+                  <input
+                    id="password"
+                    name="password"
+                    required
+                    type={visible ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    maxLength={512}
+                    placeholder="Şifreniz"
+                  />
+                  <Icon
+                    label={visible ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                    icon={visible ? EyeOff : Eye}
+                    onClick={() => show(!visible)}
+                  />
+                </div>
+              </div>
+              {status === 'invalid' && (
+                <p role="alert" className="error">
+                  E-posta veya şifre hatalı.
+                </p>
+              )}
+              {status === 'limited' && (
+                <p role="alert" className="error">
+                  Çok fazla deneme yapıldı. Bir dakika sonra tekrar deneyin.
+                </p>
+              )}
+              <Button type="submit" primary disabled={submitting}>
+                {submitting ? 'Giriş yapılıyor…' : 'Giriş yap'}
+                <ArrowRight size={17} />
+              </Button>
+            </form>
           )}
         </div>
       </article>

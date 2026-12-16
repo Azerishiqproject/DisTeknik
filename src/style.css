@@ -2106,3 +2106,26 @@ dialog:has(.history) {
 .accessBody .error {
   color: #bc3645;
 }
+.passfield {
+  position: relative;
+  margin-top: 8px;
+}
+.passfield input {
+  margin: 0;
+  padding-right: 48px;
+}
+.passfield .icon {
+  position: absolute;
+  top: 50%;
+  right: 7px;
+  transform: translateY(-50%);
+}
+.accessBody button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+@media (max-width: 700px) {
+  .accessBody input {
+    font-size: 16px;
+  }
+}
